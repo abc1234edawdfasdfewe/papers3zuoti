@@ -23,24 +23,40 @@ static AppState stateBeforeLock = AppState::MAIN_MENU;
 
 void initSDCard() {
     SPI.begin(SD_SPI_SCK_PIN, SD_SPI_MISO_PIN, SD_SPI_MOSI_PIN, SD_SPI_CS_PIN);
-    if (!SD.begin(SD_SPI_CS_PIN, SPI)) {
-        Serial.println("[MAIN] SD卡初始化失败");
-    } else {
-        Serial.println("[MAIN] SD卡初始化成功");
-        uint8_t cardType = SD.cardType();
-        if (cardType == CARD_NONE) {
-            Serial.println("[MAIN] 未检测到SD卡");
-        } else {
-            Serial.printf("[MAIN] SD卡类型: ");
-            switch (cardType) {
-                case CARD_MMC: Serial.println("MMC"); break;
-                case CARD_SD: Serial.println("SD"); break;
-                case CARD_SDHC: Serial.println("SDHC"); break;
-                default: Serial.println("未知"); break;
-            }
-            Serial.printf("[MAIN] SD卡大小: %llu MB\n", SD.cardSize() / (1024 * 1024));
+    
+    const uint32_t freqs[] = {25000000u, 8000000u, 4000000u};
+    bool sd_ok = false;
+    
+    for (size_t fi = 0; fi < sizeof(freqs) / sizeof(freqs[0]); ++fi) {
+        Serial.printf("[MAIN] 尝试 SPI 频率: %u Hz\n", freqs[fi]);
+        if (SD.begin(SD_SPI_CS_PIN, SPI, freqs[fi])) {
+            sd_ok = true;
+            Serial.println("[MAIN] SD卡初始化成功");
+            break;
         }
     }
+    
+    if (!sd_ok) {
+        Serial.println("[MAIN] SD卡初始化失败");
+        M5.Display.println("SD卡初始化失败!");
+        return;
+    }
+    
+    uint8_t cardType = SD.cardType();
+    if (cardType == CARD_NONE) {
+        Serial.println("[MAIN] 未检测到SD卡");
+        M5.Display.println("未检测到SD卡!");
+        return;
+    }
+    
+    Serial.printf("[MAIN] SD卡类型: ");
+    switch (cardType) {
+        case CARD_MMC: Serial.println("MMC"); break;
+        case CARD_SD: Serial.println("SD"); break;
+        case CARD_SDHC: Serial.println("SDHC"); break;
+        default: Serial.println("未知"); break;
+    }
+    Serial.printf("[MAIN] SD卡大小: %llu MB\n", SD.cardSize() / (1024 * 1024));
 }
 
 void initSPIFFS() {
@@ -52,19 +68,19 @@ void initSPIFFS() {
     }
 }
 
-bool loadDefaultQuestions() {
-    if (g_questionManager.loadFromSPIFFS("/questions.txt")) {
-        Serial.println("[MAIN] 从SPIFFS加载题目成功");
-        return true;
-    }
-    
+int loadDefaultQuestions() {
     if (g_questionManager.loadFromSD("/questions.txt")) {
         Serial.println("[MAIN] 从SD卡加载题目成功");
-        return true;
+        return 1; // SD卡
+    }
+    
+    if (g_questionManager.loadFromSPIFFS("/questions.txt")) {
+        Serial.println("[MAIN] 从SPIFFS加载题目成功");
+        return 2; // SPIFFS
     }
     
     Serial.println("[MAIN] 未找到题目文件");
-    return false;
+    return 0; // 失败
 }
 
 void handleMainMenuTouch(TouchArea area) {
@@ -341,24 +357,57 @@ void handleTouch() {
 
 void setup() {
     Serial.begin(115200);
-    delay(100);
+    delay(500);
+    
     Serial.println("========================================");
     Serial.println("[SETUP] PaperS3 选择题练习系统启动");
     Serial.println("========================================");
     
     auto cfg = M5.config();
-    cfg.clear_display = false;
+    cfg.clear_display = true;
     M5.begin(cfg);
+    
+    M5.Display.setRotation(1);
+    M5.Display.setFont(&fonts::efontCN_24);
+    M5.Display.setTextSize(1);
+    M5.Display.setTextColor(TFT_BLACK, TFT_WHITE);
+    
+    M5.Display.setCursor(20, 30);
+    M5.Display.println("PaperS3 选择题系统启动中...");
+    
+    delay(100);
     
     Serial.printf("[SETUP] PSRAM: %u bytes, Free: %u bytes\n", 
                   ESP.getPsramSize(), ESP.getFreePsram());
     
+    M5.Display.setCursor(20, 60);
+    M5.Display.println("初始化SPIFFS...");
     initSPIFFS();
+    M5.Display.println("SPIFFS OK");
+    
+    M5.Display.setCursor(20, 90);
+    M5.Display.println("初始化SD卡...");
     initSDCard();
+    M5.Display.println("SD卡 OK");
     
     g_uiManager.init();
     
-    loadDefaultQuestions();
+    M5.Display.setCursor(20, 120);
+    M5.Display.println("加载题目...");
+    
+    int loadResult = loadDefaultQuestions();
+    
+    M5.Display.setCursor(20, 150);
+    int qCount = g_questionManager.getQuestionCount();
+    if (loadResult == 1) {
+        M5.Display.printf("从SD卡加载 %d 道题目", qCount);
+    } else if (loadResult == 2) {
+        M5.Display.printf("从SPIFFS加载 %d 道题目", qCount);
+    } else {
+        M5.Display.println("题目加载失败!");
+    }
+    
+    delay(1500);
     
     g_uiManager.displayMainMenu();
     

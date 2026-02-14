@@ -239,7 +239,9 @@ void UIManager::displayResult(const Question* q) {
         resultText = "回答正确！";
         resultColor = COLOR_CORRECT;
     } else {
-        resultText = "回答错误，正确答案是 " + String('A' + q->correctIndex);
+        char correctLetter = 'A' + q->correctIndex;
+        resultText = "回答错误，正确答案是 ";
+        resultText += correctLetter;
         resultColor = COLOR_WRONG;
     }
     

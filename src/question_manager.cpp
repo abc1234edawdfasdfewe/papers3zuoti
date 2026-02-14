@@ -25,10 +25,6 @@ bool QuestionManager::loadFromFile(const char* filepath) {
 bool QuestionManager::loadFromSD(const char* filepath) {
     Serial.printf("[QM] 尝试从SD加载: %s\n", filepath);
     
-    if (!SD.begin()) {
-        Serial.println("[QM] SD卡未初始化，尝试重新初始化...");
-    }
-    
     File file = SD.open(filepath, FILE_READ);
     if (!file) {
         Serial.printf("[QM] 无法打开SD文件: %s\n", filepath);
@@ -121,7 +117,7 @@ bool QuestionManager::parseContent(const String& content) {
             pos++;
         }
         
-        while (pos < len && q.optionCount < MAX_OPTIONS) {
+        while (pos < len) {
             int optStart = pos;
             while (pos < len && content[pos] != '\n' && content[pos] != '\r') {
                 pos++;
